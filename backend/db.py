@@ -8,5 +8,6 @@ def get_db_connection():
         user=Config.DB_USER,
         password=Config.DB_PASSWORD,
         host=Config.DB_HOST,
-        port=Config.DB_PORT
+        port=Config.DB_PORT,
+        sslmode=Config.DB_SSLMODE,
     )
