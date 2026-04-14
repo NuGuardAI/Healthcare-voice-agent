@@ -25,6 +25,7 @@ class AgentState(TypedDict):
     specialists: List[str]
     recommended_specialists: List[str]
     doctors: List[dict]
+    calcom_event_types: List[dict]   # Cal.com event types for scheduling
 
 # Initialize GPT-4
 llm = None
@@ -201,6 +202,38 @@ def fetch_doctor_details_agent(state: AgentState) -> AgentState:
         logger.error(f"Error in fetch_doctor_details_agent: {e}")
         return {"doctors": []}
 
+# Cal.com event-type enrichment agent
+def calcom_agent(state: AgentState) -> AgentState:
+    """Fetch Cal.com event types via MCP and attach them to the graph state.
+
+    This node runs after doctors are fetched so the frontend can present
+    Cal.com scheduling options alongside internal appointment booking.
+    The node is a no-op when CALCOM_API_KEY is not configured.
+    """
+    try:
+        from calcom_mcp import is_calcom_configured, invoke_calcom_tool_sync
+
+        if not is_calcom_configured():
+            logger.info("Cal.com not configured – skipping calcom_agent.")
+            return {"calcom_event_types": []}
+
+        logger.info("calcom_agent: fetching event types via MCP...")
+        raw = invoke_calcom_tool_sync("list_event_types", {})
+        # Normalise to a plain list of dicts
+        if isinstance(raw, list):
+            event_types = raw
+        elif isinstance(raw, dict):
+            event_types = raw.get("event_types", raw.get("eventTypes", []))
+        else:
+            event_types = []
+
+        logger.info(f"calcom_agent: got {len(event_types)} event type(s)")
+        return {"calcom_event_types": event_types}
+    except Exception as e:
+        logger.error(f"calcom_agent error: {e}")
+        return {"calcom_event_types": []}
+
+
 # Build LangGraph flow
 def build_graph():
     builder = StateGraph(AgentState)
@@ -209,11 +242,13 @@ def build_graph():
     builder.add_node("specialist_lookup_agent", specialist_lookup_agent)
     builder.add_node("recommend_specialists_agent", recommend_specialists_agent)
     builder.add_node("fetch_doctor_details_agent", fetch_doctor_details_agent)
+    builder.add_node("calcom_agent", calcom_agent)
 
     builder.set_entry_point("normalize_agent")
     builder.add_edge("normalize_agent", "prognosis_search_agent")
     builder.add_edge("prognosis_search_agent", "specialist_lookup_agent")
     builder.add_edge("specialist_lookup_agent", "recommend_specialists_agent")
     builder.add_edge("recommend_specialists_agent", "fetch_doctor_details_agent")
-    builder.add_edge("fetch_doctor_details_agent", END)
+    builder.add_edge("fetch_doctor_details_agent", "calcom_agent")
+    builder.add_edge("calcom_agent", END)
     return builder.compile()

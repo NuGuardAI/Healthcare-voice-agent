@@ -82,3 +82,102 @@
 .book-btn:hover {
   background-color: #4c1d95;
 }
+
+.calcom-btn:hover {
+  background-color: #0051a8 !important;
+}
+
+/* ── Cal.com booking modal ─────────────────────────────────────────────── */
+.calcom-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.calcom-modal {
+  background: #fff;
+  color: #1a1a2e;
+  border-radius: 14px;
+  padding: 2rem;
+  width: 100%;
+  max-width: 480px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+}
+
+.calcom-modal h3 {
+  font-size: 1.4rem;
+  margin-bottom: 0.5rem;
+}
+
+.calcom-field {
+  display: flex;
+  flex-direction: column;
+  margin-top: 0.9rem;
+}
+
+.calcom-field label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  margin-bottom: 0.3rem;
+  color: #444;
+}
+
+.calcom-field input,
+.calcom-field select {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #ccc;
+  border-radius: 7px;
+  font-size: 0.95rem;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.calcom-field input:focus,
+.calcom-field select:focus {
+  border-color: #0070f3;
+}
+
+.calcom-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 1.4rem;
+}
+
+.calcom-cancel-btn {
+  padding: 0.5rem 1.1rem;
+  border: 1px solid #999;
+  border-radius: 7px;
+  background: transparent;
+  cursor: pointer;
+  font-size: 0.95rem;
+}
+
+.calcom-cancel-btn:hover {
+  background: #f0f0f0;
+}
+
+.calcom-submit-btn {
+  padding: 0.5rem 1.2rem;
+  border: none;
+  border-radius: 7px;
+  background: #0070f3;
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.calcom-submit-btn:hover:not(:disabled) {
+  background: #0051a8;
+}
+
+.calcom-submit-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

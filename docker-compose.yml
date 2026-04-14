@@ -29,5 +29,7 @@ services:
       - GEMINI_API_KEY=${GEMINI_API_KEY}
       - VITE_GEMINI_API_KEY=${VITE_GEMINI_API_KEY}
       - FRONTEND_ORIGIN=*
+      - CALCOM_API_KEY=${CALCOM_API_KEY}
+      - CALCOM_MCP_URL=${CALCOM_MCP_URL:-https://mcp.cal.com/sse}
     depends_on:
       - db

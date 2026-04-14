@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, EmailStr
 from typing import Optional
 
 class LoginRequest(BaseModel):
@@ -28,3 +28,26 @@ class MedicalHistoryResponse(BaseModel):
     immunization_records: Optional[str]
     family_medical_history: Optional[str]
     lifestyle_factors: Optional[str]
+
+# ── Cal.com MCP models ─────────────────────────
+
+class CalcomAvailabilityRequest(BaseModel):
+    username: str
+    event_type_slug: str
+    start_time: str   # ISO-8601 UTC
+    end_time: str     # ISO-8601 UTC
+
+class CalcomBookingRequest(BaseModel):
+    event_type_id: int
+    start: str                          # ISO-8601 UTC e.g. "2026-04-20T09:00:00Z"
+    attendee_name: str
+    attendee_email: str
+    attendee_timezone: str = "UTC"
+    reason: Optional[str] = None
+
+class CalcomCancelRequest(BaseModel):
+    reason: Optional[str] = None
+
+class CalcomRescheduleRequest(BaseModel):
+    new_start: str                      # ISO-8601 UTC
+    reason: Optional[str] = None

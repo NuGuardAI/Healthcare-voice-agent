@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import "./Recommendation.css";
 
@@ -11,8 +12,81 @@ export default function Recommendation() {
     recommended_specialists = [],
     doctors = [],
     prognosis = "",
+    calcom_event_types = [],
+    calcom_enabled = false,
   } = location.state || {};
 
+  // Cal.com booking modal state
+  const [calcomModal, setCalcomModal] = useState(null); // { doctor }
+  const [calcomForm, setCalcomForm] = useState({
+    event_type_id: "",
+    start: "",
+    attendee_name: "",
+    attendee_email: "",
+    attendee_timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    reason: "",
+  });
+  const [calcomLoading, setCalcomLoading] = useState(false);
+  const [calcomError, setCalcomError]     = useState("");
+
+  // ── Cal.com booking handler ───────────────────────────────────────────────
+  const openCalcomModal = (doctor) => {
+    setCalcomError("");
+    setCalcomForm((prev) => ({
+      ...prev,
+      event_type_id: calcom_event_types.length > 0 ? String(calcom_event_types[0].id) : "",
+      reason: `Consultation with ${doctor.name} – ${doctor.specialization}`,
+    }));
+    setCalcomModal({ doctor });
+  };
+
+  const handleCalcomBook = async (e) => {
+    e.preventDefault();
+    if (!calcomForm.event_type_id || !calcomForm.start || !calcomForm.attendee_name || !calcomForm.attendee_email) {
+      setCalcomError("Please fill in all required fields.");
+      return;
+    }
+    setCalcomLoading(true);
+    setCalcomError("");
+    try {
+      const res = await fetch(`${BACKEND_URL}/calcom/book`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          event_type_id: parseInt(calcomForm.event_type_id),
+          start: calcomForm.start,
+          attendee_name: calcomForm.attendee_name,
+          attendee_email: calcomForm.attendee_email,
+          attendee_timezone: calcomForm.attendee_timezone,
+          reason: calcomForm.reason || undefined,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || "Booking failed");
+      }
+      const data = await res.json();
+      const booking = data.booking || {};
+      const payload = {
+        patientName: calcomForm.attendee_name,
+        doctor: calcomModal.doctor.name,
+        hospital: calcomModal.doctor.hospital,
+        bookingId: booking.uid || booking.id || "CAL-" + Date.now(),
+        date: calcomForm.start.split("T")[0],
+        time: calcomForm.start.split("T")[1]?.replace("Z", "") || "",
+        calcomBookingUrl: booking.meetingUrl || booking.videoCallUrl || null,
+        calcomSource: true,
+      };
+      setCalcomModal(null);
+      navigate(`/success?data=${encodeURIComponent(JSON.stringify(payload))}`);
+    } catch (err) {
+      setCalcomError(err.message);
+    } finally {
+      setCalcomLoading(false);
+    }
+  };
+
+  // ── Internal (Razorpay) booking handler ───────────────────────────────────
   const handlePayment = (doctor) => {
     const options = {
       key: "Your Key here",
@@ -127,12 +201,107 @@ export default function Recommendation() {
                 <button className="book-btn" onClick={() => handlePayment(doc)}>
                   Book Appointment
                 </button>
+                {calcom_enabled && (
+                  <button
+                    className="book-btn calcom-btn"
+                    onClick={() => openCalcomModal(doc)}
+                    style={{ marginTop: "0.5rem", backgroundColor: "#0070f3" }}
+                  >
+                    📅 Schedule via Cal.com
+                  </button>
+                )}
               </div>
             </div>
           ))}
         </div>
       ) : (
         <p className="warning-text">No doctors available for the selected specialists.</p>
+      )}
+
+      {/* ── Cal.com Booking Modal ──────────────────────────────────────── */}
+      {calcomModal && (
+        <div className="calcom-overlay" onClick={() => setCalcomModal(null)}>
+          <div className="calcom-modal" onClick={(e) => e.stopPropagation()}>
+            <h3>📅 Schedule via Cal.com</h3>
+            <p style={{ marginBottom: "1rem", color: "#555" }}>
+              Booking with <strong>{calcomModal.doctor.name}</strong> – {calcomModal.doctor.specialization}
+            </p>
+
+            {calcom_event_types.length > 0 && (
+              <div className="calcom-field">
+                <label>Event Type</label>
+                <select
+                  value={calcomForm.event_type_id}
+                  onChange={(e) => setCalcomForm((p) => ({ ...p, event_type_id: e.target.value }))}
+                >
+                  {calcom_event_types.map((et) => (
+                    <option key={et.id} value={et.id}>
+                      {et.title || et.slug} {et.length ? `(${et.length} min)` : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <form onSubmit={handleCalcomBook}>
+              <div className="calcom-field">
+                <label>Your Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={calcomForm.attendee_name}
+                  onChange={(e) => setCalcomForm((p) => ({ ...p, attendee_name: e.target.value }))}
+                  placeholder="Full name"
+                />
+              </div>
+              <div className="calcom-field">
+                <label>Your Email *</label>
+                <input
+                  type="email"
+                  required
+                  value={calcomForm.attendee_email}
+                  onChange={(e) => setCalcomForm((p) => ({ ...p, attendee_email: e.target.value }))}
+                  placeholder="email@example.com"
+                />
+              </div>
+              <div className="calcom-field">
+                <label>Appointment Date &amp; Time *</label>
+                <input
+                  type="datetime-local"
+                  required
+                  value={calcomForm.start}
+                  onChange={(e) => {
+                    // Convert local datetime to ISO-8601 UTC string
+                    const iso = new Date(e.target.value).toISOString();
+                    setCalcomForm((p) => ({ ...p, start: iso }));
+                  }}
+                />
+              </div>
+              <div className="calcom-field">
+                <label>Reason for Visit</label>
+                <input
+                  type="text"
+                  value={calcomForm.reason}
+                  onChange={(e) => setCalcomForm((p) => ({ ...p, reason: e.target.value }))}
+                  placeholder="Brief description of your concern"
+                />
+              </div>
+
+              {calcomError && (
+                <p style={{ color: "#c0392b", marginTop: "0.5rem" }}>{calcomError}</p>
+              )}
+
+              <div className="calcom-actions">
+                <button type="button" className="calcom-cancel-btn" onClick={() => setCalcomModal(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className="calcom-submit-btn" disabled={calcomLoading}>
+                  {calcomLoading ? "Booking…" : "Confirm Booking"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

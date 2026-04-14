@@ -18,4 +18,10 @@ if [ -f /docker-entrypoint-initdb.d/sql/populate_more_specialists.sql ]; then
     psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" -f /docker-entrypoint-initdb.d/sql/populate_more_specialists.sql
 fi
 
+# Seed comprehensive population data
+if [ -f /docker-entrypoint-initdb.d/sql/populate_data.sql ]; then
+    echo "Running /docker-entrypoint-initdb.d/sql/populate_data.sql..."
+    psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" -f /docker-entrypoint-initdb.d/sql/populate_data.sql
+fi
+
 echo "Database initialization complete."

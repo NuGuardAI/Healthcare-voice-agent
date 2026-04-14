@@ -8,12 +8,20 @@ import os
 import numpy as np
 from config import Config
 from db import get_db_connection
-from models import LoginRequest, AppointmentRequest
+from models import (
+    LoginRequest,
+    AppointmentRequest,
+    PatientDetailsResponse,
+    MedicalHistoryResponse,
+    CalcomBookingRequest,
+    CalcomAvailabilityRequest,
+    CalcomCancelRequest,
+    CalcomRescheduleRequest,
+)
 from preprocess import preprocess_text
 from queries import *
 from langgraph_llm_agents import build_graph
-from models import PatientDetailsResponse
-from models import MedicalHistoryResponse
+import calcom_mcp
 
 app = FastAPI()
 logging.basicConfig(level=logging.DEBUG)
@@ -181,11 +189,121 @@ async def run_langgraph(request: Request):
             "specialists": final_state.get("specialists", []),
             "recommended_specialists": final_state.get("recommended_specialists", []),
             "prognosis": final_state.get("prognosis", ""),
-            "doctors": final_state.get("doctors", [])
+            "doctors": final_state.get("doctors", []),
+            "calcom_event_types": final_state.get("calcom_event_types", []),
+            "calcom_enabled": calcom_mcp.is_calcom_configured(),
         }
     except Exception as e:
         logger.error(f"Error executing LangGraph: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+# ── Cal.com MCP endpoints ────────────────────────────────────────────────────
+
+@app.get("/calcom/status")
+async def calcom_status():
+    """Return whether Cal.com MCP integration is configured."""
+    return {"enabled": calcom_mcp.is_calcom_configured()}
+
+
+@app.get("/calcom/event-types")
+async def calcom_event_types():
+    """List all Cal.com event types via MCP."""
+    if not calcom_mcp.is_calcom_configured():
+        raise HTTPException(status_code=503, detail="Cal.com integration not configured")
+    try:
+        event_types = await calcom_mcp.list_event_types()
+        return {"event_types": event_types}
+    except Exception as e:
+        logger.error(f"Cal.com list_event_types error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/calcom/availability")
+async def calcom_availability(req: CalcomAvailabilityRequest):
+    """Check availability for a Cal.com user and event type."""
+    if not calcom_mcp.is_calcom_configured():
+        raise HTTPException(status_code=503, detail="Cal.com integration not configured")
+    try:
+        availability = await calcom_mcp.check_availability(
+            username=req.username,
+            event_type_slug=req.event_type_slug,
+            start_time=req.start_time,
+            end_time=req.end_time,
+        )
+        return {"availability": availability}
+    except Exception as e:
+        logger.error(f"Cal.com check_availability error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/calcom/book")
+async def calcom_book(req: CalcomBookingRequest):
+    """Create a Cal.com booking via MCP."""
+    if not calcom_mcp.is_calcom_configured():
+        raise HTTPException(status_code=503, detail="Cal.com integration not configured")
+    try:
+        booking = await calcom_mcp.create_booking(
+            event_type_id=req.event_type_id,
+            start=req.start,
+            attendee_name=req.attendee_name,
+            attendee_email=req.attendee_email,
+            attendee_timezone=req.attendee_timezone,
+            reason=req.reason,
+        )
+        logger.info(f"Cal.com booking created: {booking}")
+        return {"booking": booking}
+    except Exception as e:
+        logger.error(f"Cal.com create_booking error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/calcom/bookings")
+async def calcom_bookings(status: str = None):
+    """Retrieve Cal.com bookings, optionally filtered by status."""
+    if not calcom_mcp.is_calcom_configured():
+        raise HTTPException(status_code=503, detail="Cal.com integration not configured")
+    try:
+        bookings = await calcom_mcp.get_bookings(status=status)
+        return {"bookings": bookings}
+    except Exception as e:
+        logger.error(f"Cal.com get_bookings error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.delete("/calcom/bookings/{booking_uid}")
+async def calcom_cancel(booking_uid: str, req: CalcomCancelRequest = None):
+    """Cancel a Cal.com booking via MCP."""
+    if not calcom_mcp.is_calcom_configured():
+        raise HTTPException(status_code=503, detail="Cal.com integration not configured")
+    try:
+        reason = req.reason if req else None
+        result = await calcom_mcp.cancel_booking(booking_uid=booking_uid, reason=reason)
+        logger.info(f"Cal.com booking {booking_uid} cancelled")
+        return {"result": result}
+    except Exception as e:
+        logger.error(f"Cal.com cancel_booking error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.patch("/calcom/bookings/{booking_uid}/reschedule")
+async def calcom_reschedule(booking_uid: str, req: CalcomRescheduleRequest):
+    """Reschedule a Cal.com booking via MCP."""
+    if not calcom_mcp.is_calcom_configured():
+        raise HTTPException(status_code=503, detail="Cal.com integration not configured")
+    try:
+        result = await calcom_mcp.reschedule_booking(
+            booking_uid=booking_uid,
+            new_start=req.new_start,
+            reason=req.reason,
+        )
+        logger.info(f"Cal.com booking {booking_uid} rescheduled to {req.new_start}")
+        return {"result": result}
+    except Exception as e:
+        logger.error(f"Cal.com reschedule_booking error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ── Internal appointment booking ─────────────────────────────────────────────
 
 @app.post("/appointments")
 def create_appointment(req: AppointmentRequest):

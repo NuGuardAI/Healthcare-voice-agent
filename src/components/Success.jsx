@@ -7,6 +7,10 @@ export default function Success() {
     doctor: "",
     hospital: "",
     bookingId: "",
+    date: "",
+    time: "",
+    calcomBookingUrl: null,
+    calcomSource: false,
   });
 
   useEffect(() => {
@@ -20,6 +24,32 @@ export default function Success() {
       <h2 className="success-title">✔ Appointment Confirmed</h2>
       <p className="success-message">Your appointment has been successfully booked!</p>
 
+      {data.calcomSource && (
+        <div style={{
+          background: "#e8f4fd",
+          border: "1px solid #0070f3",
+          borderRadius: "8px",
+          padding: "0.75rem 1rem",
+          marginBottom: "1.2rem",
+          display: "flex",
+          alignItems: "center",
+          gap: "0.5rem",
+        }}>
+          <span style={{ fontSize: "1.2rem" }}>📅</span>
+          <span>Scheduled via <strong>Cal.com</strong></span>
+          {data.calcomBookingUrl && (
+            <a
+              href={data.calcomBookingUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ marginLeft: "auto", color: "#0070f3", fontWeight: 600 }}
+            >
+              Join / Manage →
+            </a>
+          )}
+        </div>
+      )}
+
       <div className="summary-box">
         <div className="summary-column">
           <h3>Appointment Summary</h3>
@@ -27,6 +57,8 @@ export default function Success() {
           <p><strong>Doctor:</strong> {data.doctor}</p>
           <p><strong>Hospital/Clinic:</strong> {data.hospital}</p>
           <p><strong>Booking ID:</strong> {data.bookingId}</p>
+          {data.date && <p><strong>Date:</strong> {data.date}</p>}
+          {data.time && <p><strong>Time:</strong> {data.time}</p>}
         </div>
 
         <div className="summary-column">
@@ -39,7 +71,17 @@ export default function Success() {
 
       <div className="action-buttons">
         <button>Download Appointment Slip</button>
-        <button>Add to Calendar</button>
+        {data.calcomBookingUrl ? (
+          <a
+            href={data.calcomBookingUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <button>Manage on Cal.com</button>
+          </a>
+        ) : (
+          <button>Add to Calendar</button>
+        )}
         <button>Reschedule</button>
       </div>
     </div>
